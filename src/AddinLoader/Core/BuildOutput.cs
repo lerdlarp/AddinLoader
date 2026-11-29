@@ -20,8 +20,17 @@ namespace AddinLoader.Core
                 return "the add-in assembly does not exist yet";
 
             var directory = Path.GetDirectoryName(Path.GetFullPath(mainAssemblyPath));
-            var files = Directory.GetFiles(directory)
-                .Where(f => WatchedExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase));
+            string[] files;
+            try
+            {
+                files = Directory.GetFiles(directory)
+                    .Where(f => WatchedExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+                    .ToArray();
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return "the build output folder is being changed";
+            }
             foreach (var file in files)
             {
                 try

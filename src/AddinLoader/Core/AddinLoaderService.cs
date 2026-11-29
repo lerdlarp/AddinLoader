@@ -274,6 +274,15 @@ namespace AddinLoader.Core
         {
             Settings.AutoReload = enabled;
             Settings.Save(RevitVersion);
+            if (enabled)
+                return;
+            pendingReloads.Clear();
+            foreach (var entry in entries)
+            {
+                entry.WaitingReason = null;
+                entry.Retry.Reset();
+            }
+            OnChanged();
         }
 
         /// <summary>Detects completed builds; lifecycle callbacks run later in an ExternalEvent.</summary>
@@ -285,12 +294,25 @@ namespace AddinLoader.Core
                 var newBuild = entry.TakeSettledChange(BuildQuietTime);
                 if (newBuild)
                     entry.Retry.Reset();
-                var retry = !newBuild && entry.Retry.TakeDue(now);
+                // A build in progress settles into a new-build reload of its own; retrying now
+                // could load it half-written.
+                var retry = !newBuild && !entry.HasPendingChange && entry.Retry.TakeDue(now);
                 if ((!newBuild && !retry) || !Settings.AutoReload)
                     continue;
-                if (!entry.IsBuilt || (entry.IsLoaded && !entry.IsStale && entry.LastError == null))
+                bool upToDate;
+                try { upToDate = !entry.IsBuilt || (entry.IsLoaded && !entry.IsStale && entry.LastError == null); }
+                catch (Exception ex)
                 {
-                    entry.WaitingReason = null;
+                    Log.Error($"Cannot read the build output of {entry.Name}", ex);
+                    continue;
+                }
+                if (upToDate)
+                {
+                    if (entry.WaitingReason != null)
+                    {
+                        entry.WaitingReason = null;
+                        OnChanged();
+                    }
                     continue;
                 }
                 if (!pendingReloads.Contains(entry))
@@ -315,11 +337,21 @@ namespace AddinLoader.Core
                 pendingReloads.Clear();
                 foreach (var entry in pending)
                 {
-                    if (!Settings.AutoReload || !entries.Contains(entry) || !entry.IsBuilt)
-                        continue;
-                    if (entry.IsLoaded && !entry.IsStale && entry.LastError == null)
-                        continue;
-                    AutoReload(entry);
+                    try
+                    {
+                        if (!Settings.AutoReload || !entries.Contains(entry) || !entry.IsBuilt)
+                            continue;
+                        if (entry.IsLoaded && !entry.IsStale && entry.LastError == null)
+                            continue;
+                        AutoReload(entry);
+                    }
+                    catch (Exception ex)
+                    {
+                        // One add-in must not stop the others from reloading.
+                        Log.Error($"Automatic reload of {entry.Name} failed", ex);
+                        entry.Retry.ScheduleNext(DateTime.UtcNow);
+                        OnChanged();
+                    }
                 }
             }
         }

@@ -145,6 +145,12 @@ namespace AddinLoader.Core
         /// <summary>True while watching a parent folder because the output folder did not exist yet.</summary>
         internal bool WatchingParentFolder => watcher != null && watcher.IncludeSubdirectories;
 
+        /// <summary>True while files are changing and the build has not been quiet long enough yet.</summary>
+        internal bool HasPendingChange
+        {
+            get { lock (sync) return changePending; }
+        }
+
         /// <summary>True once the build has been quiet for <paramref name="quietTime"/> (the compiler has finished writing).</summary>
         internal bool TakeSettledChange(TimeSpan quietTime)
         {

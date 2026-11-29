@@ -83,7 +83,23 @@ namespace AddinLoader.Tests
             var loaded = LoaderSettings.LoadFrom(path);
             Assert.Equal(new[] { @"C:\a\One.dll", @"C:\b\Two.dll" }, loaded.Assemblies);
             Assert.True(loaded.AutoReload);
-            Assert.False(File.Exists(path + ".tmp"));
+            Assert.Empty(Directory.GetFiles(root, "*.tmp"));
+        }
+
+        [Fact]
+        public void Settings_load_from_an_interrupted_save()
+        {
+            var path = Path.Combine(root, "settings.2025.xml");
+            new LoaderSettings { Assemblies = { @"C:\a\One.dll" } }.SaveTo(path);
+            File.Move(path, path + ".4242.tmp");
+
+            Assert.Equal(new[] { @"C:\a\One.dll" }, LoaderSettings.LoadFrom(path).Assemblies);
+        }
+
+        [Fact]
+        public void A_missing_output_folder_is_not_ready()
+        {
+            Assert.NotNull(BuildOutput.CheckReady(Path.Combine(root, "gone", "Gamma.dll")));
         }
     }
 }

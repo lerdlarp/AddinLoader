@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Xml.Serialization;
 
 namespace AddinLoader.Core
@@ -32,8 +34,17 @@ namespace AddinLoader.Core
         {
             try
             {
-                if (!File.Exists(path) && File.Exists(path + ".tmp"))
-                    path += ".tmp"; // a save was interrupted after the old file was removed
+                if (!File.Exists(path))
+                {
+                    // A save was interrupted after the old file was removed: use the newest temporary file.
+                    var directory = Path.GetDirectoryName(path);
+                    var newest = Directory.Exists(directory)
+                        ? new DirectoryInfo(directory).GetFiles(Path.GetFileName(path) + ".*.tmp")
+                            .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()
+                        : null;
+                    if (newest != null)
+                        path = newest.FullName;
+                }
                 if (File.Exists(path))
                 {
                     using (var stream = File.OpenRead(path))
@@ -58,7 +69,8 @@ namespace AddinLoader.Core
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                var temp = path + ".tmp";
+                // Per process, so two Revit sessions of the same version never share a temporary file.
+                var temp = $"{path}.{Process.GetCurrentProcess().Id}.tmp";
                 using (var stream = File.Create(temp))
                     new XmlSerializer(typeof(LoaderSettings)).Serialize(stream, this);
                 if (File.Exists(path))
