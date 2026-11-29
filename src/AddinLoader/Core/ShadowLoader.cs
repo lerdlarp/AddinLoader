@@ -17,6 +17,8 @@ namespace AddinLoader.Core
         public int Generation { get; internal set; }
         /// <summary>Original simple name -> renamed simple name.</summary>
         public IDictionary<string, string> Renames { get; internal set; }
+        /// <summary>Original simple name -> rewritten file in the shadow folder.</summary>
+        public IDictionary<string, string> Files { get; internal set; }
     }
 
     /// <summary>
@@ -105,7 +107,21 @@ namespace AddinLoader.Core
                 Assembly = assembly,
                 Generation = number,
                 Renames = renames,
+                Files = rewritten,
             };
+        }
+
+        /// <summary>
+        /// Makes requests by original name resolve to this build again, when a newer build was
+        /// loaded but the add-in went back to this one.
+        /// </summary>
+        public static void MakeLatest(ShadowLoadResult result)
+        {
+            lock (Sync)
+            {
+                foreach (var pair in result.Files)
+                    LatestFiles[pair.Key] = pair.Value;
+            }
         }
 
         /// <summary>
