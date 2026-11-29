@@ -27,6 +27,11 @@ After installation the default **Add-Ins** tab contains the **AddinLoader** pane
   file is still open for writing and that the add-in assembly is complete. If the build isn't finished, or
   the reload fails, the previous build keeps running, the loader window shows *reload failed, retrying*,
   and the reload is retried a few times (after 2, 5, 10 and 30 seconds) before waiting for the next build.
+* **A build that fails to start doesn't take the ribbon down.** If none of the new build's
+  `IExternalApplication`s start (`OnStartup` throws or returns `Failed`), the ribbon items they added are
+  removed and the previous build's applications are started again. The loader window shows *reload failed*
+  with the reason, and automatic reload waits for the next build instead of retrying; **Reload**,
+  **Reload All** or running a command tries that build again.
 * **Remembered.** The list of add-ins is saved per Revit version and loaded again when Revit starts.
 * **Debugging works.** `.pdb` files are rewritten with the assemblies, so breakpoints hit when Visual Studio
   is attached to `Revit.exe`.

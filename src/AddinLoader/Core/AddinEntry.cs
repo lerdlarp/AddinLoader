@@ -38,6 +38,9 @@ namespace AddinLoader.Core
         /// <summary>Retries of an automatic reload that had to wait for the build or failed.</summary>
         internal ReloadRetry Retry { get; } = new ReloadRetry();
 
+        /// <summary>The build whose applications failed to start, which automatic reloads skip.</summary>
+        internal StartupFallback Fallback { get; } = new StartupFallback();
+
         /// <summary>Why the newest build has not been loaded yet (waiting for the build to finish), or null.</summary>
         public string WaitingReason { get; internal set; }
 
