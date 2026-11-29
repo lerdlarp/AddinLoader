@@ -26,11 +26,14 @@ namespace AddinLoader.Core
 
         static string FilePath(string revitVersion) => Path.Combine(Root, $"settings.{revitVersion}.xml");
 
-        public static LoaderSettings Load(string revitVersion)
+        public static LoaderSettings Load(string revitVersion) => LoadFrom(FilePath(revitVersion));
+
+        internal static LoaderSettings LoadFrom(string path)
         {
             try
             {
-                var path = FilePath(revitVersion);
+                if (!File.Exists(path) && File.Exists(path + ".tmp"))
+                    path += ".tmp"; // a save was interrupted after the old file was removed
                 if (File.Exists(path))
                 {
                     using (var stream = File.OpenRead(path))
@@ -44,13 +47,24 @@ namespace AddinLoader.Core
             return new LoaderSettings();
         }
 
-        public void Save(string revitVersion)
+        public void Save(string revitVersion) => SaveTo(FilePath(revitVersion));
+
+        /// <summary>
+        /// Writes a temporary file first and then swaps it in, so a crash or a full disk while
+        /// saving never leaves an empty settings file (which would lose the list of add-ins).
+        /// </summary>
+        internal void SaveTo(string path)
         {
             try
             {
-                Directory.CreateDirectory(Root);
-                using (var stream = File.Create(FilePath(revitVersion)))
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                var temp = path + ".tmp";
+                using (var stream = File.Create(temp))
                     new XmlSerializer(typeof(LoaderSettings)).Serialize(stream, this);
+                if (File.Exists(path))
+                    File.Replace(temp, path, null);
+                else
+                    File.Move(temp, path);
             }
             catch (Exception ex)
             {

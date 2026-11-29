@@ -35,6 +35,12 @@ namespace AddinLoader.Core
         internal List<IExternalApplication> RunningApplications { get; } = new List<IExternalApplication>();
         internal RibbonTracker Ribbon { get; set; }
 
+        /// <summary>Retries of an automatic reload that had to wait for the build or failed.</summary>
+        internal ReloadRetry Retry { get; } = new ReloadRetry();
+
+        /// <summary>Why the newest build has not been loaded yet (waiting for the build to finish), or null.</summary>
+        public string WaitingReason { get; internal set; }
+
         public bool IsLoaded => Current != null;
         public bool IsBuilt => File.Exists(SourcePath);
 
@@ -47,10 +53,12 @@ namespace AddinLoader.Core
             {
                 if (!IsBuilt) return "not built yet";
                 if (LastError != null && !IsLoaded) return "error";
-                if (!IsLoaded) return "not loaded";
+                if (!IsLoaded) return WaitingReason != null ? "waiting for build" : "not loaded";
                 var status = $"r{Current.Generation} loaded {LoadedAt:HH:mm:ss}";
                 if (RunningApplications.Count > 0) status += $", {RunningApplications.Count} app(s) running";
-                if (IsStale) status += ", new build available";
+                if (LastError != null) status += Retry.IsScheduled ? ", reload failed, retrying" : ", reload failed";
+                else if (WaitingReason != null) status += ", waiting for build to finish";
+                else if (IsStale) status += ", new build available";
                 return status;
             }
         }

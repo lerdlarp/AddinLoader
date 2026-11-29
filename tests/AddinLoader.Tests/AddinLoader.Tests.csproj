@@ -19,6 +19,8 @@
     <Compile Include="..\..\src\AddinLoader\Core\ShadowLoader.cs" Link="Engine\ShadowLoader.cs" />
     <Compile Include="..\..\src\AddinLoader\Core\AddinManifest.cs" Link="Engine\AddinManifest.cs" />
     <Compile Include="..\..\src\AddinLoader\Core\ProjectTemplate.cs" Link="Engine\ProjectTemplate.cs" />
+    <Compile Include="..\..\src\AddinLoader\Core\BuildOutput.cs" Link="Engine\BuildOutput.cs" />
+    <Compile Include="..\..\src\AddinLoader\Core\LoaderSettings.cs" Link="Engine\LoaderSettings.cs" />
   </ItemGroup>
 
   <ItemGroup>
