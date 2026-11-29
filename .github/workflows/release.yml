@@ -1,0 +1,116 @@
+name: Release
+
+# Cut a release by pushing a version tag:
+#   git tag v1.1.0 && git push origin v1.1.0
+# The tag's version (v1.2.3 -> 1.2.3) is built into every Revit version's assembly, each build is
+# zipped so it extracts straight into %AppData%\Autodesk\Revit\Addins\<year>, and a GitHub Release
+# with generated notes is created for the tag with the zips attached.
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' is not a version tag like v1.2.3 or v1.2.3-beta.1."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing version $version"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test tests/AddinLoader.Tests -c Release
+
+  build:
+    needs: version
+    runs-on: windows-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        revit: [2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        shell: pwsh
+        run: >
+          dotnet build src/AddinLoader/AddinLoader.csproj -c Release
+          -p:RevitVersion=${{ matrix.revit }}
+          "-p:Version=${env:VERSION}"
+          -p:IncludeSourceRevisionInInformationalVersion=false
+      - name: Zip (same layout as install.ps1)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $year = "${{ matrix.revit }}"
+          $output = "src/AddinLoader/bin/Release/$year"
+          $stage = "stage/$year"
+          New-Item -ItemType Directory -Force -Path "$stage/AddinLoader", "dist" | Out-Null
+          Copy-Item (Join-Path $output "*") "$stage/AddinLoader" -Recurse -Force -Exclude "AddinLoader.addin"
+          Copy-Item (Join-Path $output "AddinLoader.addin") $stage -Force
+          if (-not (Test-Path "$stage/AddinLoader/AddinLoader.dll")) { throw "AddinLoader.dll missing from $output." }
+          # Zip the stage folder's contents: AddinLoader.addin + AddinLoader\ at the zip's root.
+          $zip = Join-Path (Resolve-Path "dist") "AddinLoader-${env:VERSION}-Revit$year.zip"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $stage).Path, $zip)
+          Write-Host "Created $zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-Revit${{ matrix.revit }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: [version, test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-Revit*
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          ls -l dist
+          count=$(ls dist/AddinLoader-"$VERSION"-Revit*.zip | wc -l)
+          if [ "$count" -ne 8 ]; then
+            echo "::error::Expected 8 zips, found $count."
+            exit 1
+          fi
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --verify-tag \
+            --title "AddinLoader $VERSION" \
+            --generate-notes \
+            "${prerelease[@]}"
