@@ -122,6 +122,7 @@ namespace AddinLoader.Core
             }
             finally
             {
+                ShadowUsageMonitor.Session.Measure();
                 OnChanged();
             }
         }
