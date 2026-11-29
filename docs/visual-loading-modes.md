@@ -7,11 +7,11 @@ Revit must restart when switching modes. Reload All cannot unload the native add
 ## One-click switch
 
 1. Save your work and close that Revit version.
-2. Double-click `scripts\Switch-VisualMode.cmd` in the AddinLoader repository and enter the Revit year (for example `2025`, or `2024 2025`). Or run it from a command prompt with the year as an argument: `scripts\Switch-VisualMode.cmd 2025`.
+2. Double-click `scripts\Switch-VisualMode.cmd` in the AddinLoader repository and enter the Revit year (for example `2025`, or `2024 2025`). Or run it from a command prompt with the year as an argument: `scripts\Switch-VisualMode.cmd 2025`. It accepts only 4-digit years and changes nothing if given anything else.
 3. Read the output. It lists each rename and the mode that is now active (**Native** or **Loader**). If anything is unexpected, it stops, says what it found and changes nothing for that version.
 4. Start Revit. For loader mode, do step 6 of [Return to AddinLoader](#return-to-addinloader).
 
-Each run toggles to whichever mode is not active. The script reads the `FullClassName` inside `_VisualRevitAddin.addin` to tell the modes apart, checks every file before renaming, never overwrites or deletes a manifest, refuses to switch while that Revit version is running, leaves `AddinLoader.addin.loader-alias-disabled` alone, and handles 2022's missing per-user native manifest. From PowerShell you can also choose the mode, check it, or preview the renames:
+Each run toggles to whichever mode is not active. The script reads the `FullClassName` inside `_VisualRevitAddin.addin` to tell the modes apart, checks every file before renaming, never overwrites or deletes a manifest, refuses to switch while that Revit version is running (or any `Revit.exe` whose path doesn't name its year), undoes its renames if the switch doesn't complete, leaves `AddinLoader.addin.loader-alias-disabled` alone, and handles 2022's missing per-user native manifest. From PowerShell you can also choose the mode, check it, or preview the renames:
 
 ```powershell
 .\scripts\Switch-VisualMode.ps1 -RevitVersion 2025                  # toggle

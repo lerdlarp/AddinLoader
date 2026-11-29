@@ -198,17 +198,36 @@ function Get-SwitchPlan($State, [string] $Target) {
 
 function Get-RevitRunningMessage([int] $Year) {
     # Returns $null when Revit $Year is not running, otherwise why switching is refused.
+    # Fails closed: a Revit.exe is ignored only when its path names a different "Revit <year>".
     foreach ($process in @(Get-Process -Name 'Revit' -ErrorAction SilentlyContinue)) {
         $path = $null
         try { $path = $process.MainModule.FileName } catch { $path = $null }
         if (-not $path) {
             return "A Revit.exe process (PID $($process.Id)) is running and its path can't be read, so it may be Revit $Year. Close Revit and try again."
         }
-        if ($path -like "*Revit $Year*") {
+        if (($path -match 'Revit (\d{4})') -and ([int]$Matches[1] -ne $Year)) {
+            continue
+        }
+        if ($path -match "Revit $Year") {
             return "Revit $Year is running (PID $($process.Id), $path). Save your work, close it and try again."
         }
+        return "A Revit.exe process (PID $($process.Id), $path) is running and its path doesn't name its Revit year, so it may be Revit $Year. Close Revit and try again."
     }
     return $null
+}
+
+function Undo-Moves($Done, [string] $Why) {
+    # Reverses completed renames, last first. Throws if one can't be undone.
+    $list = @($Done)
+    for ($i = $list.Count - 1; $i -ge 0; $i--) {
+        $move = $list[$i]
+        try {
+            [System.IO.File]::Move($move.To, $move.From)
+            Write-Host "  Undid rename: $($move.ToName) -> $($move.FromName)"
+        } catch {
+            throw "$Why, and undoing $($move.ToName) -> $($move.FromName) also failed: $($_.Exception.Message) $DocsHint"
+        }
+    }
 }
 
 function Invoke-Moves($Moves) {
@@ -222,15 +241,7 @@ function Invoke-Moves($Moves) {
         }
     } catch {
         $err = $_.Exception.Message
-        for ($i = $done.Count - 1; $i -ge 0; $i--) {
-            $move = $done[$i]
-            try {
-                [System.IO.File]::Move($move.To, $move.From)
-                Write-Host "  Undid rename: $($move.ToName) -> $($move.FromName)"
-            } catch {
-                throw "A rename failed ($err) and undoing $($move.ToName) -> $($move.FromName) also failed: $($_.Exception.Message) $DocsHint"
-            }
-        }
+        Undo-Moves $done "A rename failed ($err)"
         throw "A rename failed, nothing was changed: $err"
     }
 }
@@ -337,10 +348,13 @@ foreach ($year in $RevitVersion) {
         Invoke-Moves $moves
 
         $after = Get-VisualState $year
-        Write-ModeLine $after
         if ($after.Mode -ne $target) {
-            throw "After renaming, the active mode reads as $($after.Mode) instead of $target. $DocsHint"
+            Write-Status $after
+            $why = "After renaming, the active mode read as $($after.Mode) instead of $target"
+            Undo-Moves $moves $why
+            throw "$why. The renames were undone, nothing was changed. $DocsHint"
         }
+        Write-ModeLine $after
         if ($target -eq 'Loader') {
             Write-Host "  Start Revit $year. The AddinLoader panel appears on the Add-Ins tab; check that Application Loader watches the Visual Debug DLL with Auto Reload on."
         } else {
