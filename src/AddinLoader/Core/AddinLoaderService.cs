@@ -151,7 +151,7 @@ namespace AddinLoader.Core
             Log.Info($"Loaded {entry.Name} (r{result.Generation}): {entry.CommandTypes.Count} command(s), {entry.ApplicationTypes.Count} application(s).");
             StartApplications(entry);
 
-            if (previous == null || !StartupFallback.ShouldFallBack(previous.RunningCount, entry.ApplicationTypes.Count, entry.RunningApplications.Count))
+            if (previous == null || !StartupFallback.ShouldFallBack(previous.RunningCount, entry.ApplicationTypes.Count, entry.RunningApplications.Count, entry.TypesFailedToLoad))
             {
                 entry.Fallback.Forget();
                 return true;
@@ -173,6 +173,7 @@ namespace AddinLoader.Core
             StopApplications(entry);
             ClearWpfResourceCache();
             previous.Restore(entry);
+            ShadowLoader.MakeLatest(previous.Current);
             entry.Fallback.Remember(failedStamp);
             try { StartApplications(entry); }
             catch (Exception ex) { Log.Error($"Starting r{restored} of {entry.Name} again failed", ex); }
@@ -180,7 +181,7 @@ namespace AddinLoader.Core
             var restarted = entry.RunningApplications.Count > 0;
             entry.LastError = StartupFallback.Describe(failed, restored, restarted);
             if (restarted)
-                Log.Info($"{entry.Name}: {entry.LastError} Automatic reload waits for the next build; use Reload or run a command to try this one again.");
+                Log.Info($"{entry.Name}: {entry.LastError} Automatic reload and commands wait for the next build; press Reload to try this one again.");
             else
                 Log.Error($"{entry.Name}: {entry.LastError} Nothing of {entry.Name} is running; build again or use Reload.");
         }
@@ -279,6 +280,12 @@ namespace AddinLoader.Core
         {
             if (!entry.IsLoaded || entry.IsStale)
             {
+                // Reloading a build that failed to start would only restart the previous build and fail again.
+                if (entry.Fallback.HasFailed(entry.ComputeStamp()))
+                {
+                    message = $"{entry.LastError ?? "The newest build failed to start."} Press Reload to try this build again.";
+                    return Result.Failed;
+                }
                 if (!TryLoad(entry))
                 {
                     message = $"Could not load {entry.SourcePath}: {entry.LastError}";
@@ -426,13 +433,7 @@ namespace AddinLoader.Core
         /// whose applications failed to start is skipped until a newer build arrives.
         /// </summary>
         static bool NeedsAutoReload(AddinEntry entry)
-        {
-            if (!entry.IsBuilt)
-                return false;
-            if (entry.IsLoaded && !entry.IsStale && entry.LastError == null)
-                return false;
-            return !entry.Fallback.HasFailed(entry.ComputeStamp());
-        }
+            => entry.IsBuilt && entry.Fallback.ShouldAutoReload(entry.ComputeStamp(), entry.IsLoaded, entry.LoadedStamp, entry.LastError != null);
 
         /// <summary>
         /// Reloads after a build. A build that is still being written is not loaded; the reload is

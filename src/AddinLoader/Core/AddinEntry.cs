@@ -32,6 +32,9 @@ namespace AddinLoader.Core
         public IReadOnlyList<Type> CommandTypes { get; internal set; } = Array.Empty<Type>();
         public IReadOnlyList<Type> ApplicationTypes { get; internal set; } = Array.Empty<Type>();
 
+        /// <summary>True when some types of the build last read could not be loaded (ReflectionTypeLoadException).</summary>
+        internal bool TypesFailedToLoad { get; private set; }
+
         internal List<IExternalApplication> RunningApplications { get; } = new List<IExternalApplication>();
         internal RibbonTracker Ribbon { get; set; }
 
@@ -84,9 +87,11 @@ namespace AddinLoader.Core
         internal void ReadTypes(Assembly assembly)
         {
             Type[] types;
+            TypesFailedToLoad = false;
             try { types = assembly.GetTypes(); }
             catch (ReflectionTypeLoadException ex)
             {
+                TypesFailedToLoad = true;
                 types = ex.Types.Where(t => t != null).ToArray();
                 foreach (var loaderException in ex.LoaderExceptions.Take(5))
                     Log.Info($"{Name}: {loaderException?.Message}");

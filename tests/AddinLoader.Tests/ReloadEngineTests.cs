@@ -115,6 +115,22 @@ namespace AddinLoader.Tests
         }
 
         [Fact]
+        public void Requests_by_original_name_resolve_to_a_build_made_latest_again()
+        {
+            TestAssemblies.Build(Build, "Epsilon", "EpsilonLib", 1);
+            var first = ShadowLoader.Load(Path.Combine(Build, "Epsilon.dll"), Shadow);
+            TestAssemblies.Build(Build, "Epsilon", "EpsilonLib", 2);
+            ShadowLoader.Load(Path.Combine(Build, "Epsilon.dll"), Shadow);
+
+            ShadowLoader.MakeLatest(first);
+
+            Assert.Same(first.Assembly, Assembly.Load(new AssemblyName("Epsilon")));
+            var type = Type.GetType("Epsilon.Probe, Epsilon", throwOnError: true);
+            Assert.Equal("main-v1", type.GetMethod("Value").Invoke(null, null));
+            Assert.Equal("lib-v1", type.GetMethod("LibValue").Invoke(null, null));
+        }
+
+        [Fact]
         public void Manifest_assemblies_are_resolved_relative_to_the_manifest()
         {
             Directory.CreateDirectory(root);

@@ -13,11 +13,12 @@ namespace AddinLoader.Core
         public string FailedStamp { get; private set; }
 
         /// <summary>
-        /// True when the previous build should be started again: it had applications running, and the
-        /// new build has applications but none of them started. Some started counts as success.
+        /// True when the previous build should be started again: it had applications running, and none
+        /// of the new build's applications started, either because the new build has some and they all
+        /// failed, or because its types failed to load. Some started counts as success.
         /// </summary>
-        public static bool ShouldFallBack(int previouslyRunning, int newApplicationTypes, int newStarted)
-            => previouslyRunning > 0 && newApplicationTypes > 0 && newStarted == 0;
+        public static bool ShouldFallBack(int previouslyRunning, int newApplicationTypes, int newStarted, bool newTypesFailedToLoad)
+            => previouslyRunning > 0 && newStarted == 0 && (newApplicationTypes > 0 || newTypesFailedToLoad);
 
         /// <summary>The error shown for the entry after falling back.</summary>
         public static string Describe(int failedGeneration, int previousGeneration, bool previousRestarted)
@@ -32,5 +33,15 @@ namespace AddinLoader.Core
 
         /// <summary>True when the build output with this stamp already failed to start.</summary>
         public bool HasFailed(string stamp) => FailedStamp != null && string.Equals(FailedStamp, stamp, StringComparison.Ordinal);
+
+        /// <summary>
+        /// True when an automatic reload should load the build output with this stamp: it isn't what
+        /// runs (or the last load failed), and it isn't the build that already failed to start.
+        /// </summary>
+        public bool ShouldAutoReload(string stamp, bool loaded, string loadedStamp, bool hasError)
+        {
+            var upToDate = loaded && string.Equals(stamp, loadedStamp, StringComparison.Ordinal) && !hasError;
+            return !upToDate && !HasFailed(stamp);
+        }
     }
 }
