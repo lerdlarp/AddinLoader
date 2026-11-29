@@ -22,6 +22,18 @@ namespace AddinLoader.UI
         readonly Button reloadButton;
         readonly Button removeButton;
 
+        /// <summary>Builds piled up in this session (they can't be unloaded until Revit restarts).</summary>
+        readonly TextBlock usageText = new TextBlock
+        {
+            Margin = new Thickness(10, 0, 8, 6),
+            FontSize = 11,
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed,
+        };
+
+        /// <summary>Dark orange that stays readable on a white background.</summary>
+        static readonly Brush WarningBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xB3, 0x59, 0x00)));
+
         /// <summary>The command chosen with Execute / double-click.</summary>
         public AddinEntry SelectedEntry { get; private set; }
         public string SelectedCommand { get; private set; }
@@ -77,8 +89,10 @@ namespace AddinLoader.UI
 
             var root = new DockPanel();
             DockPanel.SetDock(buttons, Dock.Bottom);
+            DockPanel.SetDock(usageText, Dock.Bottom);
             DockPanel.SetDock(autoReload, Dock.Bottom);
             root.Children.Add(buttons);
+            root.Children.Add(usageText);
             root.Children.Add(autoReload);
             root.Children.Add(tabs);
             Content = root;
@@ -155,7 +169,34 @@ namespace AddinLoader.UI
                     node.IsSelected = true;
                 tree.Items.Add(node);
             }
+            UpdateUsage();
             UpdateButtons();
+        }
+
+        void UpdateUsage()
+        {
+            var monitor = ShadowUsageMonitor.Session;
+            var usage = monitor.Current ?? monitor.Measure();
+            if (usage == null || usage.Builds == 0)
+            {
+                usageText.Visibility = Visibility.Collapsed;
+                return;
+            }
+            usageText.Text = usage.Summary;
+            usageText.Foreground = usage.IsOverThreshold ? WarningBrush : Brushes.Gray;
+            usageText.FontWeight = usage.IsOverThreshold ? FontWeights.SemiBold : FontWeights.Normal;
+            usageText.ToolTip = ".NET can't unload assemblies, so every reload keeps its build in memory and its copy in"
+                                + Environment.NewLine + monitor.ShadowRoot + " until Revit restarts."
+                                + Environment.NewLine
+                                + string.Join(Environment.NewLine, usage.Addins.Select(a =>
+                                    $"{a.Name}: {a.Builds} build{(a.Builds == 1 ? "" : "s")}, {ShadowUsage.FormatBytes(a.Bytes)}"));
+            usageText.Visibility = Visibility.Visible;
+        }
+
+        static Brush Freeze(Brush brush)
+        {
+            brush.Freeze();
+            return brush;
         }
 
         static object Header(string text, string detail, Brush detailBrush, bool bold = false)

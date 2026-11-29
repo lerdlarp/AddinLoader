@@ -124,8 +124,10 @@ returns the old one. AddinLoader handles this as follows:
    registries are recorded. What the application adds is removed again before the next build starts, so
    `CreateRibbonTab` / `CreateRibbonPanel` with the same names succeed again.
 
-Each build stays in memory until Revit closes. That's fine for a development session; restart Revit
-once in a while.
+Each build stays in memory, and its shadow copy on disk, until Revit closes. That's fine for a development
+session; restart Revit once in a while. The Application Loader shows how many builds this session has
+loaded and how much disk their copies use; the line turns orange, and a warning is logged once, when 25
+builds or 2 GB have piled up.
 
 ## Repository layout
 
