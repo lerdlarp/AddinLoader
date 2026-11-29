@@ -75,6 +75,8 @@ Local and branch builds are versioned `<VersionPrefix>-dev` (for example `1.1.0-
 
 For this machine's configured Visual deployment, follow [Switch Visual between native loading and
 AddinLoader](docs/visual-loading-modes.md). It lists the exact manifest names and restart steps.
+To switch in one click, close that Revit version and double-click `scripts\Switch-VisualMode.cmd` (or run
+`.\scripts\Switch-VisualMode.ps1 -RevitVersion 2025`); it toggles between native Visual and AddinLoader.
 
 1. **Disable the deployed copy of the app** while developing (rename its `.addin` file in
    `%AppData%\Autodesk\Revit\Addins\<version>` or `%ProgramData%\Autodesk\Revit\Addins\<version>`).

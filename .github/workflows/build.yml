@@ -31,3 +31,15 @@ jobs:
         with:
           name: AddinLoader-Revit${{ matrix.revit }}
           path: src/AddinLoader/bin/Release/${{ matrix.revit }}/
+
+  visual-mode-switch:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test Switch-VisualMode under Windows PowerShell 5.1
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\tests\Test-SwitchVisualMode.ps1
+      - name: Test Switch-VisualMode under PowerShell 7
+        if: success() || failure()
+        shell: cmd
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\tests\Test-SwitchVisualMode.ps1
