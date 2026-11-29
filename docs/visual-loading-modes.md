@@ -4,7 +4,29 @@ These steps apply to the current deployment on this machine. Use the folder for 
 
 Revit must restart when switching modes. Reload All cannot unload the native add-in from the process.
 
-## Use native Visual loading
+## One-click switch
+
+1. Save your work and close that Revit version.
+2. Double-click `scripts\Switch-VisualMode.cmd` in the AddinLoader repository and enter the Revit year (for example `2025`, or `2024 2025`). Or run it from a command prompt with the year as an argument: `scripts\Switch-VisualMode.cmd 2025`.
+3. Read the output. It lists each rename and the mode that is now active (**Native** or **Loader**). If anything is unexpected, it stops, says what it found and changes nothing for that version.
+4. Start Revit. For loader mode, do step 6 of [Return to AddinLoader](#return-to-addinloader).
+
+Each run toggles to whichever mode is not active. The script reads the `FullClassName` inside `_VisualRevitAddin.addin` to tell the modes apart, checks every file before renaming, never overwrites or deletes a manifest, refuses to switch while that Revit version is running, leaves `AddinLoader.addin.loader-alias-disabled` alone, and handles 2022's missing per-user native manifest. From PowerShell you can also choose the mode, check it, or preview the renames:
+
+```powershell
+.\scripts\Switch-VisualMode.ps1 -RevitVersion 2025                  # toggle
+.\scripts\Switch-VisualMode.ps1 -RevitVersion 2024,2025 -Mode Native # or -Mode Loader
+.\scripts\Switch-VisualMode.ps1 -RevitVersion 2025 -Mode Status      # show the active mode, change nothing
+.\scripts\Switch-VisualMode.ps1 -RevitVersion 2025 -WhatIf           # show the renames, change nothing
+```
+
+If PowerShell blocks the script, run it as `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Switch-VisualMode.ps1 -RevitVersion 2025`, which is what the `.cmd` wrapper does.
+
+## Manual steps
+
+Use these if the script stops on something unexpected, or to see exactly what it does.
+
+### Use native Visual loading
 
 1. Save your work and close that Revit version.
 2. Open `%APPDATA%\Autodesk\Revit\Addins\<year>`.
@@ -13,7 +35,7 @@ Revit must restart when switching modes. Reload All cannot unload the native add
 5. Leave `AddinLoader.addin.loader-alias-disabled` disabled. Leave the DLL folders and loader settings in place.
 6. Start Revit. Visual loads directly from its deployed add-in folder. The AddinLoader panel on the Add-Ins tab should be absent.
 
-## Return to AddinLoader
+### Return to AddinLoader
 
 1. Save your work and close that Revit version.
 2. In the same folder, rename the restored native `_VisualRevitAddin.addin` to `_VisualRevitAddin.addin.addinloader-disabled`. Skip this step for 2022 if no per-user native manifest exists.
