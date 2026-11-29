@@ -15,7 +15,14 @@
     <PlatformTarget>x64</PlatformTarget>
     <RootNamespace>AddinLoader</RootNamespace>
     <AssemblyName>AddinLoader</AssemblyName>
-    <Version>1.0.0</Version>
+    <!--
+      Version: the base version of this release line lives here. Local and branch builds are
+      "<VersionPrefix>-dev" (the SDK adds the commit to InformationalVersion). The release
+      workflow passes -p:Version=<x.y.z> from the tag vx.y.z; AssemblyVersion/FileVersion
+      become x.y.z.0 either way.
+    -->
+    <VersionPrefix>1.1.0</VersionPrefix>
+    <VersionSuffix Condition="'$(VersionSuffix)' == ''">dev</VersionSuffix>
     <Description>Load, reload and run Revit add-ins without restarting Revit.</Description>
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <OutputPath>bin\$(Configuration)\$(RevitVersion)\</OutputPath>

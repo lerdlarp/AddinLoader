@@ -28,7 +28,7 @@ namespace AddinLoader.UI
 
         public ApplicationLoaderWindow(IntPtr owner)
         {
-            Title = "AddinLoader - Application Loader";
+            Title = $"AddinLoader {App.DisplayVersion} - Application Loader";
             Width = 600;
             Height = 520;
             MinWidth = 540;

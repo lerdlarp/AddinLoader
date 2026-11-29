@@ -46,6 +46,26 @@ This builds `src/AddinLoader` for each version and copies it to
 `%AppData%\Autodesk\Revit\Addins\<version>\` (`AddinLoader.addin` + `AddinLoader\` folder).
 Pre-built binaries are also produced by CI as artifacts named `AddinLoader-Revit<version>`.
 
+### Releases
+
+Released versions are published on the repository's GitHub **Releases** page, with one zip per Revit
+version: `AddinLoader-<version>-Revit<year>.zip`. To install one without building, close Revit and extract
+the zip straight into `%AppData%\Autodesk\Revit\Addins\<year>\`. It contains `AddinLoader.addin` and the
+`AddinLoader\` folder, the same layout `install.ps1` creates. If Windows blocked the downloaded zip,
+unblock it first (*Properties ▸ Unblock*, or `Unblock-File` in PowerShell). The version is shown in the
+Application Loader window's title and in the startup log.
+
+To cut a release (owner): bump `VersionPrefix` in `src/AddinLoader/AddinLoader.csproj` if the release line
+changes, then push a version tag:
+
+```sh
+git tag v1.1.0 && git push origin v1.1.0
+```
+
+The [Release workflow](.github/workflows/release.yml) builds Revit 2020 – 2027 with version `1.1.0`,
+runs the tests, and creates the GitHub Release for the tag with generated notes and the zips attached.
+Local and branch builds are versioned `<VersionPrefix>-dev` (for example `1.1.0-dev`).
+
 ## Daily workflow with our main Revit app
 
 For this machine's configured Visual deployment, follow [Switch Visual between native loading and

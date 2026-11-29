@@ -17,13 +17,30 @@ namespace AddinLoader
     {
         public const string PanelName = "AddinLoader";
 
+        /// <summary>
+        /// The product version, e.g. "1.2.3" for a release or "1.1.0-dev+3f2a1b9" for a local build.
+        /// </summary>
+        public static string DisplayVersion { get; } = GetDisplayVersion();
+
+        static string GetDisplayVersion()
+        {
+            var assembly = typeof(App).Assembly;
+            var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                ?? assembly.GetName().Version?.ToString() ?? "";
+            // Shorten the commit hash the SDK appends ("+<40 hex chars>").
+            var plus = version.IndexOf('+');
+            if (plus >= 0 && version.Length > plus + 8)
+                version = version.Substring(0, plus + 8);
+            return version;
+        }
+
         public Result OnStartup(UIControlledApplication application)
         {
             Log.StartSession(application.ControlledApplication.VersionNumber);
             ConsoleHub.Install();
             application.RegisterDockablePane(ConsolePaneProvider.PaneId, ConsolePaneProvider.Title, new ConsolePaneProvider());
             CreateRibbon(application);
-            Log.Info($"AddinLoader {typeof(App).Assembly.GetName().Version} started in Revit {application.ControlledApplication.VersionNumber}.");
+            Log.Info($"AddinLoader {DisplayVersion} started in Revit {application.ControlledApplication.VersionNumber}.");
 
             try
             {
