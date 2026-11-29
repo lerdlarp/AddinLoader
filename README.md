@@ -23,6 +23,10 @@ After installation the default **Add-Ins** tab contains the **AddinLoader** pane
   the next time Revit is idle. Its `IExternalApplication.OnShutdown` is called, the ribbon tabs and panels it
   created are removed, and the new build's `OnStartup` creates them again. This can be turned off in the
   loader window. Commands always run the newest build regardless.
+* **Half-written builds are never loaded.** Before an automatic reload, AddinLoader checks that no output
+  file is still open for writing and that the add-in assembly is complete. If the build isn't finished, or
+  the reload fails, the previous build keeps running, the loader window shows *reload failed, retrying*,
+  and the reload is retried a few times (after 2, 5, 10 and 30 seconds) before waiting for the next build.
 * **Remembered.** The list of add-ins is saved per Revit version and loaded again when Revit starts.
 * **Debugging works.** `.pdb` files are rewritten with the assemblies, so breakpoints hit when Visual Studio
   is attached to `Revit.exe`.

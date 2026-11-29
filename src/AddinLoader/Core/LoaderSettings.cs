@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Xml.Serialization;
 
 namespace AddinLoader.Core
@@ -26,11 +28,23 @@ namespace AddinLoader.Core
 
         static string FilePath(string revitVersion) => Path.Combine(Root, $"settings.{revitVersion}.xml");
 
-        public static LoaderSettings Load(string revitVersion)
+        public static LoaderSettings Load(string revitVersion) => LoadFrom(FilePath(revitVersion));
+
+        internal static LoaderSettings LoadFrom(string path)
         {
             try
             {
-                var path = FilePath(revitVersion);
+                if (!File.Exists(path))
+                {
+                    // A save was interrupted after the old file was removed: use the newest temporary file.
+                    var directory = Path.GetDirectoryName(path);
+                    var newest = Directory.Exists(directory)
+                        ? new DirectoryInfo(directory).GetFiles(Path.GetFileName(path) + ".*.tmp")
+                            .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()
+                        : null;
+                    if (newest != null)
+                        path = newest.FullName;
+                }
                 if (File.Exists(path))
                 {
                     using (var stream = File.OpenRead(path))
@@ -44,13 +58,25 @@ namespace AddinLoader.Core
             return new LoaderSettings();
         }
 
-        public void Save(string revitVersion)
+        public void Save(string revitVersion) => SaveTo(FilePath(revitVersion));
+
+        /// <summary>
+        /// Writes a temporary file first and then swaps it in, so a crash or a full disk while
+        /// saving never leaves an empty settings file (which would lose the list of add-ins).
+        /// </summary>
+        internal void SaveTo(string path)
         {
             try
             {
-                Directory.CreateDirectory(Root);
-                using (var stream = File.Create(FilePath(revitVersion)))
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                // Per process, so two Revit sessions of the same version never share a temporary file.
+                var temp = $"{path}.{Process.GetCurrentProcess().Id}.tmp";
+                using (var stream = File.Create(temp))
                     new XmlSerializer(typeof(LoaderSettings)).Serialize(stream, this);
+                if (File.Exists(path))
+                    File.Replace(temp, path, null);
+                else
+                    File.Move(temp, path);
             }
             catch (Exception ex)
             {

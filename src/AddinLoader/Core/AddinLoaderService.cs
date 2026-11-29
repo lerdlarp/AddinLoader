@@ -115,7 +115,9 @@ namespace AddinLoader.Core
             catch (Exception ex)
             {
                 entry.LastError = ex.Message;
-                Log.Error($"Failed to load {entry.SourcePath}", ex);
+                Log.Error(entry.IsLoaded
+                    ? $"Failed to load the new build of {entry.SourcePath}; r{entry.Current.Generation} keeps running"
+                    : $"Failed to load {entry.SourcePath}", ex);
                 return false;
             }
             finally
@@ -136,6 +138,8 @@ namespace AddinLoader.Core
             entry.LoadedAt = DateTime.Now;
             entry.LoadedStamp = stamp;
             entry.LastError = null;
+            entry.WaitingReason = null;
+            entry.Retry.Reset();
             entry.ReadTypes(result.Assembly);
             if (entry.WatchingParentFolder)
                 entry.StartWatching();
@@ -270,20 +274,52 @@ namespace AddinLoader.Core
         {
             Settings.AutoReload = enabled;
             Settings.Save(RevitVersion);
+            if (enabled)
+                return;
+            pendingReloads.Clear();
+            foreach (var entry in entries)
+            {
+                entry.WaitingReason = null;
+                entry.Retry.Reset();
+            }
+            OnChanged();
         }
 
         /// <summary>Detects completed builds; lifecycle callbacks run later in an ExternalEvent.</summary>
         static void OnIdling(object sender, IdlingEventArgs e)
         {
+            var now = DateTime.UtcNow;
             foreach (var entry in entries.ToList())
             {
-                if (!entry.TakeSettledChange(BuildQuietTime) || !Settings.AutoReload)
+                var newBuild = entry.TakeSettledChange(BuildQuietTime);
+                if (newBuild)
+                    entry.Retry.Reset();
+                // A build in progress settles into a new-build reload of its own; retrying now
+                // could load it half-written.
+                var retry = !newBuild && !entry.HasPendingChange && entry.Retry.TakeDue(now);
+                if ((!newBuild && !retry) || !Settings.AutoReload)
                     continue;
-                if (!entry.IsBuilt || (entry.IsLoaded && !entry.IsStale))
+                bool upToDate;
+                try { upToDate = !entry.IsBuilt || (entry.IsLoaded && !entry.IsStale && entry.LastError == null); }
+                catch (Exception ex)
+                {
+                    Log.Error($"Cannot read the build output of {entry.Name}", ex);
                     continue;
+                }
+                if (upToDate)
+                {
+                    if (entry.WaitingReason != null)
+                    {
+                        entry.WaitingReason = null;
+                        OnChanged();
+                    }
+                    continue;
+                }
                 if (!pendingReloads.Contains(entry))
                 {
-                    Log.Info($"New build of {entry.Name} detected, scheduling reload...");
+                    Log.Info(newBuild
+                        ? $"New build of {entry.Name} detected, scheduling reload..."
+                        : $"Retrying reload of {entry.Name} (attempt {entry.Retry.Attempts} of {ReloadRetry.Delays.Length})...");
                     pendingReloads.Add(entry);
                 }
             }
@@ -300,9 +336,55 @@ namespace AddinLoader.Core
                 var pending = pendingReloads.ToList();
                 pendingReloads.Clear();
                 foreach (var entry in pending)
-                    if (Settings.AutoReload && entries.Contains(entry) && entry.IsBuilt && (!entry.IsLoaded || entry.IsStale))
-                        TryLoad(entry);
+                {
+                    try
+                    {
+                        if (!Settings.AutoReload || !entries.Contains(entry) || !entry.IsBuilt)
+                            continue;
+                        if (entry.IsLoaded && !entry.IsStale && entry.LastError == null)
+                            continue;
+                        AutoReload(entry);
+                    }
+                    catch (Exception ex)
+                    {
+                        // One add-in must not stop the others from reloading.
+                        Log.Error($"Automatic reload of {entry.Name} failed", ex);
+                        entry.Retry.ScheduleNext(DateTime.UtcNow);
+                        OnChanged();
+                    }
+                }
             }
+        }
+
+        /// <summary>
+        /// Reloads after a build. A build that is still being written is not loaded; the reload is
+        /// retried a few times instead. A failed load keeps the previous build running and is retried too.
+        /// </summary>
+        static void AutoReload(AddinEntry entry)
+        {
+            var notReady = BuildOutput.CheckReady(entry.SourcePath);
+            if (notReady != null)
+            {
+                entry.WaitingReason = notReady;
+                if (entry.Retry.ScheduleNext(DateTime.UtcNow))
+                    Log.Info($"{entry.Name}: {notReady}, waiting before reloading.");
+                else
+                {
+                    entry.WaitingReason = null;
+                    Log.Info($"{entry.Name}: {notReady}. Gave up waiting; the next build or command will load it.");
+                }
+                OnChanged();
+                return;
+            }
+
+            entry.WaitingReason = null;
+            if (TryLoad(entry))
+                return;
+            if (entry.Retry.ScheduleNext(DateTime.UtcNow))
+                Log.Info($"{entry.Name}: will retry the reload shortly.");
+            else
+                Log.Info($"{entry.Name}: reload still failing; giving up until the next build.");
+            OnChanged();
         }
 
         /// <summary>

@@ -121,7 +121,9 @@ namespace AddinLoader.UI
                 {
                     Header = Header(entry.Name, entry.Status, entry.LastError != null ? Brushes.Firebrick : Brushes.Gray, bold: true),
                     Tag = entry,
-                    ToolTip = entry.SourcePath + (entry.LastError != null ? Environment.NewLine + entry.LastError : string.Empty),
+                    ToolTip = entry.SourcePath
+                              + (entry.LastError != null ? Environment.NewLine + entry.LastError : string.Empty)
+                              + (entry.WaitingReason != null ? Environment.NewLine + "Waiting: " + entry.WaitingReason : string.Empty),
                     IsExpanded = true,
                 };
 
